@@ -1,6 +1,6 @@
 """Load the support-ticket dataset and build the locked splits."""
 from pathlib import Path
-
+from sklearn.model_selection import GroupShuffleSplit
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,18 +27,19 @@ def _load_raw() -> pd.DataFrame:
 
 def build_splits() -> dict[str, pd.DataFrame]:
     """Exact split from the problem statement, plus a validation set from kb."""
-    df = _load_raw()
-    df = df.sample(frac=1.0, random_state=SEED).reset_index(drop=True)
-    df["ticket_id"] = [f"TKT-{i:05d}" for i in range(len(df))]
-    df["subject"] = df["subject"].fillna("")
-    df["body"] = df["body"].fillna("")
+    df["source"] = df["version"].fillna(-1).astype(int).astype(str).replace("-1", "none")
+    df["has_answer"] = df["answer"].fillna("").str.strip() != ""
+    df["text_key"] = df["subject"] + "||" + df["body"]
 
     split_idx = int(len(df) * (1 - TEST_FRAC))
     kb = df.iloc[:split_idx].copy()
     test = df.iloc[split_idx:].copy()
+    test["unseen"] = ~test["text_key"].isin(set(kb["text_key"]))
 
-    val = kb.sample(frac=VAL_FRAC, random_state=SEED)
-    train = kb.drop(val.index)
+    # Duplicate-aware validation: copies of a ticket stay on one side
+    gss = GroupShuffleSplit(n_splits=1, test_size=VAL_FRAC, random_state=SEED)
+    train_idx, val_idx = next(gss.split(kb, groups=kb["text_key"]))
+    train, val = kb.iloc[train_idx].copy(), kb.iloc[val_idx].copy()
     return {"kb": kb, "train": train, "val": val, "test": test}
 
 

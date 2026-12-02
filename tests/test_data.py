@@ -38,3 +38,6 @@ def test_ticket_text_handles_missing_subject():
     assert ticket_text(None, "hello") == "hello"
     assert ticket_text("", "hello") == "hello"
     assert ticket_text("Login", "Cannot sign in") == "Login\n\nCannot sign in"
+
+def test_no_duplicate_text_across_train_and_val(splits):
+    assert set(splits["train"].text_key).isdisjoint(splits["val"].text_key)
