@@ -1,0 +1,62 @@
+"""Load the support-ticket dataset and build the locked splits."""
+from pathlib import Path
+
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA_DIR = ROOT / "data"
+DATASET_NAME = "Tobi-Bueck/customer-support-tickets"
+SEED = 42
+TEST_FRAC = 0.2   # holdout test, as in the problem statement
+VAL_FRAC = 0.1    # validation, carved from the knowledge base only
+TARGETS = ("type", "queue", "priority")
+SPLITS = ("kb", "train", "val", "test")
+
+
+def ticket_text(subject, body) -> str:
+    """Combine subject and body into one string; empty subjects are safe."""
+    subject = "" if pd.isna(subject) else str(subject).strip()
+    body = "" if pd.isna(body) else str(body).strip()
+    return f"{subject}\n\n{body}".strip()
+
+
+def _load_raw() -> pd.DataFrame:
+    from datasets import load_dataset
+    return load_dataset(DATASET_NAME)["train"].to_pandas()
+
+
+def build_splits() -> dict[str, pd.DataFrame]:
+    """Exact split from the problem statement, plus a validation set from kb."""
+    df = _load_raw()
+    df = df.sample(frac=1.0, random_state=SEED).reset_index(drop=True)
+    df["ticket_id"] = [f"TKT-{i:05d}" for i in range(len(df))]
+    df["subject"] = df["subject"].fillna("")
+    df["body"] = df["body"].fillna("")
+
+    split_idx = int(len(df) * (1 - TEST_FRAC))
+    kb = df.iloc[:split_idx].copy()
+    test = df.iloc[split_idx:].copy()
+
+    val = kb.sample(frac=VAL_FRAC, random_state=SEED)
+    train = kb.drop(val.index)
+    return {"kb": kb, "train": train, "val": val, "test": test}
+
+
+def save_splits() -> None:
+    DATA_DIR.mkdir(exist_ok=True)
+    for name, part in build_splits().items():
+        part.to_parquet(DATA_DIR / f"{name}.parquet", index=False)
+        print(f"{name:>5}: {len(part):,} rows")
+
+
+def load_split(name: str) -> pd.DataFrame:
+    if name not in SPLITS:
+        raise ValueError(f"Unknown split '{name}'. Choose from {SPLITS}.")
+    path = DATA_DIR / f"{name}.parquet"
+    if not path.exists():
+        raise FileNotFoundError(f"{path} not found. Run: python -m sentineldesk.data")
+    return pd.read_parquet(path)
+
+
+if __name__ == "__main__":
+    save_splits()
