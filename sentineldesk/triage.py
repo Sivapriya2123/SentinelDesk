@@ -40,7 +40,8 @@ class BaselineTriager:
         for t, m in self.models.items():
             probs = m.predict_proba(X)[0]
             best = probs.argmax()
-            result[t] = {"label": m.classes_[best], "confidence": float(probs[best])}
+            result[t] = {"label": str(m.classes_[best]), "confidence": float(probs[best]),
+                         "probs": {str(c): float(p) for c, p in zip(m.classes_, probs)}}
         return result
 
     def save(self, path=MODEL_PATH):
