@@ -30,7 +30,10 @@ top_sim = r.index.search(embed(r.model, texts, show_progress=True), 1)[0][:, 0]
 unsupported = np.array([bool(UNSUPPORTED.search(t)) for t in texts])
 true_hp = ((val["priority"] == "high") & (val["type"] == "Incident")).to_numpy()
 
-sim_t = float(np.percentile(top_sim, 5))
+# Set by manual relevance check (scripts/inspect_hits.py): relevant matches score >= 0.90
+SIM_THRESHOLD = 0.90
+sim_t = SIM_THRESHOLD
+#sim_t = float(np.percentile(top_sim, 5))
 results = []
 for risk_t in np.round(np.arange(0.05, 0.65, 0.05), 2):
     for conf_t in (0.0, 0.2, 0.3, 0.4, 0.5):
