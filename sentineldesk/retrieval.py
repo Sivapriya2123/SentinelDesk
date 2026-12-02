@@ -1,0 +1,43 @@
+"""Dense retrieval of past tickets with multilingual-e5 + FAISS."""
+import faiss
+import numpy as np
+import pandas as pd
+import torch
+from sentence_transformers import SentenceTransformer
+
+from sentineldesk.data import ROOT, ticket_text
+
+MODEL_NAME = "intfloat/multilingual-e5-small"
+INDEX_DIR = ROOT / "models"
+META_COLS = ["ticket_id", "subject", "body", "answer", "language", "type", "queue", "priority"]
+
+
+def get_device():
+    return "mps" if torch.backends.mps.is_available() else "cpu"
+
+
+def load_model(device=None):
+    return SentenceTransformer(MODEL_NAME, device=device or get_device())
+
+
+def embed(model, texts, batch_size=64, show_progress=False):
+    # e5 expects a prefix; "query: " is used on both sides for ticket-to-ticket matching
+    texts = ["query: " + t for t in texts]
+    vecs = model.encode(texts, batch_size=batch_size, normalize_embeddings=True,
+                        convert_to_numpy=True, show_progress_bar=show_progress)
+    return vecs.astype("float32")
+
+
+class Retriever:
+    def __init__(self, split="train", device=None):
+        self.model = load_model(device)
+        self.index = faiss.read_index(str(INDEX_DIR / f"kb_{split}.faiss"))
+        self.meta = pd.read_parquet(INDEX_DIR / f"kb_{split}_meta.parquet")
+
+    def search(self, subject, body, k=5):
+        query = embed(self.model, [ticket_text(subject, body)])
+        scores, idx = self.index.search(query, k)
+        hits = self.meta.iloc[idx[0]].to_dict("records")
+        for hit, score in zip(hits, scores[0]):
+            hit["score"] = float(score)
+        return hits
