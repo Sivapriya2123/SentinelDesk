@@ -1,7 +1,8 @@
 """Load the support-ticket dataset and build the locked splits."""
 from pathlib import Path
-from sklearn.model_selection import GroupShuffleSplit
+
 import pandas as pd
+from sklearn.model_selection import GroupShuffleSplit
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
@@ -26,7 +27,13 @@ def _load_raw() -> pd.DataFrame:
 
 
 def build_splits() -> dict[str, pd.DataFrame]:
-    """Exact split from the problem statement, plus a validation set from kb."""
+    """Exact split from the problem statement, plus a duplicate-aware validation set."""
+    df = _load_raw()
+    df = df.sample(frac=1.0, random_state=SEED).reset_index(drop=True)
+    df["ticket_id"] = [f"TKT-{i:05d}" for i in range(len(df))]
+    df["subject"] = df["subject"].fillna("")
+    df["body"] = df["body"].fillna("")
+
     df["source"] = df["version"].fillna(-1).astype(int).astype(str).replace("-1", "none")
     df["has_answer"] = df["answer"].fillna("").str.strip() != ""
     df["text_key"] = df["subject"] + "||" + df["body"]
