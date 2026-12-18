@@ -8,7 +8,7 @@ import json
 import time
 
 import numpy as np
-from sklearn.metrics import f1_score
+from sklearn.metrics import accuracy_score, f1_score
 
 from sentineldesk.calibration import ece
 from sentineldesk.data import ROOT, TARGETS, load_split, ticket_text
@@ -31,6 +31,8 @@ pred = {t: classes[P.argmax(1)] for t, (classes, P) in probs.items()}
 for t in TARGETS:
     has = test[t].notna().to_numpy()
     y = test[t].to_numpy()
+    metrics[f"{t}_accuracy"] = round(accuracy_score(y[has], pred[t][has]), 3)
+    metrics[f"{t}_weighted_f1"] = round(f1_score(y[has], pred[t][has], average="weighted"), 3)
     metrics[f"{t}_macro_f1"] = round(f1_score(y[has], pred[t][has], average="macro"), 3)
     metrics[f"{t}_macro_f1_unseen"] = round(f1_score(y[has & unseen], pred[t][has & unseen], average="macro"), 3)
 
