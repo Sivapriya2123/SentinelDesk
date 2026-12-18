@@ -95,6 +95,6 @@ api.py          FastAPI service
 - The LLM sample is small, and the Gemini free tier is rate-limited.
 - Burst detection is in memory and single process.
 
-## Acknowledgements
+## Dataset
 
-Thanks to GDG Boston, Northeastern University and the hackathon organizers, and to my hackathon teammates for the original build. Dataset: [Tobi-Bueck/customer-support-tickets](https://huggingface.co/datasets/Tobi-Bueck/customer-support-tickets).
+[Tobi-Bueck/customer-support-tickets](https://huggingface.co/datasets/Tobi-Bueck/customer-support-tickets): about 61,800 English and German support tickets with type, queue, priority and the agent's answer.
