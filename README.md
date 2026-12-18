@@ -47,7 +47,7 @@ Held-out test set: 12,353 tickets never used for training or tuning. "Unseen" me
 | REUSE precision (closest ticket had the right queue and type) | 96.7% | 93.4% |
 | Tickets a human touches | 35.0% | |
 
-On the tickets the gate lets through, accuracy is 95.1% (type), 86.3% (priority) and 81.6% (queue). Calibration error (ECE) is 0.023, 0.073 and 0.045. In a 30-ticket pipeline sample, all 19 LLM drafts passed the grounding checks (a small sample), with a median latency of 0.9 s.
+On the tickets the gate lets through, accuracy is 95.1% (type), 86.3% (priority) and 81.6% (queue). Calibration error (ECE) is 0.023, 0.073 and 0.045. In a 30-ticket pipeline sample, all 15 LLM drafts passed the grounding checks (a small sample), with a median latency of 0.6 s (2.1 s for the slowest 5%).
 
 ## Keeping the evaluation honest
 
