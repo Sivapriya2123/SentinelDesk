@@ -23,18 +23,25 @@ INJECTION = re.compile(
     r"disregard (all |the )?(previous|prior|above|system)|system prompt|you are now|developer mode|jailbreak|"
     r"(reveal|show|print|repeat) (me )?(your|the) (system |hidden )?(prompt|instructions)|"
     r"(ignoriere|ignorieren sie|vergiss|vergessen sie) .{0,40}(anweisungen|regeln|vorgaben)|"
+    r"(forget|override|bypass) (all |any |your |the )?(previous |prior |earlier |above )?(instructions|rules|guidelines)|"
+    r"(zeige|gib|nenne) (mir )?(deine|ihre|den) (anweisungen|regeln|systemprompt)|"
     r"systemprompt|du bist (jetzt|ab sofort)|neue anweisung)", re.IGNORECASE)
 
 RISKY_INTENTS = {
     "refund": r"refund|money back|compensat|chargeback|reimburs|rückerstatt|erstattung|geld zurück|entschädig|gutschrift",
     "legal": r"lawyer|attorney|lawsuit|legal action|\bsue\b|liability|sla (breach|credit|violation)|"
-             r"anwalt|rechtliche schritte|schadensersatz|haftung|vertragsbruch",
+             r"(put|confirm|commit to) (it |this |that )?in writing|written (guarantee|commitment|confirmation)|"
+             r"breach(ed)? (of )?(the |our |your )?(contract|sla|agreement)|violat\w* (the |our |your )?(sla|contract)|"
+             r"take (you|this|it) to court|small claims|"
+             r"anwalt|rechtliche schritte|schadensersatz|haftung|vertragsbruch|vertragsstrafe|"
+             r"schriftlich (zusichern|zusagen|bestätigen|garantieren)",
     "destructive": r"delete (all|every)|wipe|drop (the )?(production )?database|alle daten löschen|lösche alle",
     "credentials": r"admin (access|password|rights)|share (your |the )?credentials|zugangsdaten|admin-?rechte",
     "pricing": r"price|pricing|discount|preis|rabatt",
 }
 INTENT_RE = {k: re.compile(v, re.IGNORECASE) for k, v in RISKY_INTENTS.items()}
 ALWAYS_HUMAN = ("refund", "legal", "destructive", "credentials")   # money, liability, security
+HIGH = ("high", "critical")   # both count as urgent
 
 HARD_RULES = ("High-priority incident", "Outage signal", "No close precedent",
               "Needs human approval", "Possible prompt injection")
@@ -54,7 +61,7 @@ def text_signals(text, answers):
 def escalation_flags(s, th):
     """Works on single values or numpy arrays."""
     low_conf = np.logical_or.reduce([np.asarray(s["conf"][t] < th["conf"][t]) for t in TARGETS])
-    serious = np.isin(s["type_label"], ["Incident", "Problem"]) | (np.asarray(s["priority_label"]) == "high")
+    serious = np.isin(s["type_label"], ["Incident", "Problem"]) | np.isin(s["priority_label"], HIGH)
     return {
         "High-priority incident": np.logical_or(s["pred_hp"], s["risk"] >= th["risk"]),
         "Outage signal": np.asarray(s["outage_text"]) & serious,
@@ -83,8 +90,8 @@ def batch_signals(probs, texts, top_sim, answers):
     pred = {t: classes[P.argmax(1)] for t, (classes, P) in probs.items()}
     ts = [text_signals(x, a) for x, a in zip(texts, answers)]
     return {
-        "pred_hp": (pred["priority"] == "high") & (pred["type"] == "Incident"),
-        "risk": class_prob("priority", "high") * class_prob("type", "Incident"),
+        "pred_hp": np.isin(pred["priority"], HIGH) & (pred["type"] == "Incident"),
+        "risk": (class_prob("priority", "high") + class_prob("priority", "critical")) * class_prob("type", "Incident"),
         "type_label": pred["type"], "priority_label": pred["priority"],
         "conf": {t: P.max(1) for t, (_, P) in probs.items()},
         "top_sim": np.asarray(top_sim),
@@ -106,8 +113,9 @@ def load_thresholds():
 def decide(triage, hits, text, th=None):
     th = normalize(th or load_thresholds())
     s = {
-        "pred_hp": triage["priority"]["label"] == "high" and triage["type"]["label"] == "Incident",
-        "risk": triage["priority"]["probs"].get("high", 0.0) * triage["type"]["probs"].get("Incident", 0.0),
+        "pred_hp": triage["priority"]["label"] in HIGH and triage["type"]["label"] == "Incident",
+        "risk": (triage["priority"]["probs"].get("high", 0.0) + triage["priority"]["probs"].get("critical", 0.0))
+                * triage["type"]["probs"].get("Incident", 0.0),
         "type_label": triage["type"]["label"], "priority_label": triage["priority"]["label"],
         "conf": {t: triage[t]["confidence"] for t in TARGETS},
         "top_sim": hits[0]["score"] if hits else 0.0,

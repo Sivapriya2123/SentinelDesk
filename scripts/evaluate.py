@@ -54,8 +54,9 @@ for t in TARGETS:
 answers = r.meta["answer"].fillna("").to_numpy()[idx[:, :5]]
 flags = escalation_flags(batch_signals(probs, texts, sims[:, 0], answers), load_thresholds())
 hard, anyf = split_flags(flags)
-true_hp = ((test["priority"] == "high") & (test["type"] == "Incident")).to_numpy()
+true_hp = (test["priority"].isin(["high", "critical"]) & (test["type"] == "Incident")).to_numpy()
 
+metrics["n_hp_incidents"] = int(true_hp.sum())
 metrics["hp_incident_recall"] = round(float(hard[true_hp].mean()), 3)
 metrics["hp_incident_recall_unseen"] = round(float(hard[true_hp & unseen].mean()), 3)
 metrics["escalate_rate"] = round(float(hard.mean()), 3)

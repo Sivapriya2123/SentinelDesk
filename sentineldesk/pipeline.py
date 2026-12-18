@@ -28,7 +28,7 @@ class Pipeline:
         self.retriever = Retriever(index_split)
         self.thresholds = load_thresholds()
         self.voting = load_voting()
-        self.burst = BurstDetector()
+        self.burst = BurstDetector(center=self.retriever.center)
 
     def run(self, subject, body, k=5):
         t0 = time.perf_counter()
@@ -52,12 +52,13 @@ class Pipeline:
         decision = decide(triage, hits, text, self.thresholds)
 
         burst = {"active": False, "count": 0, "window_min": self.burst.window_s // 60}
-        if triage["type"]["label"] == "Incident" or "Outage signal" in decision["reasons"]:
-            burst = self.burst.add(vec)
+        urgent = triage["type"]["label"] == "Incident" or triage["priority"]["label"] in ("high", "critical")
+        if urgent or "Outage signal" in decision["reasons"]:
+            burst = self.burst.add(vec, label=triage["queue"]["label"])
             if burst["active"]:
                 decision = {**decision, "escalate": True, "hard_stop": True, "status": "ESCALATE",
                             "reasons": decision["reasons"] + [
-                                f"Major incident: {burst['count']} similar reports in {burst['window_min']} min"]}
+                                f"Major incident: {burst['count']} similar {burst['topic']} reports in {burst['window_min']} min"]}
 
         draft, tier = None, "ESCALATE"
         s = time.perf_counter()

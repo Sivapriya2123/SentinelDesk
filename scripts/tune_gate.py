@@ -40,7 +40,7 @@ for t in TARGETS:
 
 answers = r.meta["answer"].fillna("").to_numpy()[idx[:, :5]]
 signals = batch_signals(probs, texts, sims[:, 0], answers)
-true_hp = ((val["priority"] == "high") & (val["type"] == "Incident")).to_numpy()
+true_hp = (val["priority"].isin(["high", "critical"]) & (val["type"] == "Incident")).to_numpy()
 
 results = []
 for risk_t in np.round(np.arange(0.05, 0.65, 0.05), 2):

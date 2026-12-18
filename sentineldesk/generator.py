@@ -55,10 +55,9 @@ def _fallback(hits):
             "issues": [], "source": "template", "attempts": 0}
 
 
-def draft_reply(masked_text, lang, hits):
+def _draft_reply(masked_text, lang, hits):
     if not hits:
-        return {"reply": "", "cited_ids": [], "grounded": False, "issues": ["No precedents"],
-                "source": "none", "attempts": 0}
+        return safe_reply(lang, "No precedents")
 
     system = SYSTEM.format(language=LANG_NAME.get(lang, "English"))
     issues = None
@@ -84,3 +83,26 @@ def reuse_reply(top):
     reply = f"{scrub(top.get('answer') or '')}\n\n(Based on [{top['ticket_id']}])"
     return {"reply": reply, "cited_ids": [top["ticket_id"]], "grounded": True,
             "issues": [], "source": "reuse", "attempts": 0}
+
+
+SAFE_REPLY = {
+    "en": "Hello,\n\nthank you for your message. A specialist will review your request and get back to you.\n\nBest regards,\nSupport Team",
+    "de": "Guten Tag,\n\nvielen Dank für Ihre Nachricht. Ein Spezialist prüft Ihr Anliegen und meldet sich bei Ihnen.\n\nMit freundlichen Grüßen\nIhr Support-Team",
+}
+
+
+def safe_reply(lang, issue):
+    """Holding reply for a human to send when there is no evidence to answer from."""
+    return {"reply": SAFE_REPLY.get(lang, SAFE_REPLY["en"]), "cited_ids": [], "grounded": False,
+            "issues": [issue], "source": "safe", "attempts": 0}
+
+
+def draft_reply(masked_text, lang, hits):
+    """Never raises: any error falls back to the cited template, or to the safe holding reply."""
+    try:
+        return _draft_reply(masked_text, lang, hits)
+    except Exception as err:
+        try:
+            return _fallback(hits) if hits else safe_reply(lang, "No precedents")
+        except Exception:
+            return safe_reply(lang, f"Generator error ({type(err).__name__})")

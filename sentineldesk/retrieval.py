@@ -36,8 +36,14 @@ def _clean(value):
 class Retriever:
     def __init__(self, split="train", device=None):
         self.model = load_model(device)
-        self.index = faiss.read_index(str(INDEX_DIR / f"kb_{split}.faiss"))
-        self.meta = pd.read_parquet(INDEX_DIR / f"kb_{split}_meta.parquet")
+        index_path, meta_path = INDEX_DIR / f"kb_{split}.faiss", INDEX_DIR / f"kb_{split}_meta.parquet"
+        if not (index_path.exists() and meta_path.exists()):
+            raise FileNotFoundError(f"{index_path.name} missing: run python scripts/build_index.py --split {split}")
+        self.index = faiss.read_index(str(index_path))
+        self.meta = pd.read_parquet(meta_path)
+        if self.index.ntotal != len(self.meta):
+            raise RuntimeError(f"index has {self.index.ntotal} vectors but metadata has {len(self.meta)} rows: rebuild the index")
+        self.center = self.index.reconstruct_n(0, self.index.ntotal).mean(axis=0)   # mean ticket embedding
 
     def encode(self, subject, body):
         return embed(self.model, [ticket_text(subject, body)])
