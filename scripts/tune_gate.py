@@ -1,6 +1,6 @@
-"""Tune the gate on val (never test).
-1. Confidence thresholds per target, from calibrated confidences: the top of the highest
-   confidence band where the classifier is right less often than MAX_ACC.
+"""Tune the gate on val (never test), on top of precedent voting.
+1. Confidence thresholds per target, from voted confidences: the top of the highest
+   confidence band where triage is right less often than MAX_ACC.
 2. Risk threshold: the fewest human-touched tickets that still hard-escalate
    TARGET_RECALL of true high-priority incidents.
 """
@@ -12,6 +12,7 @@ from sentineldesk.data import ROOT, TARGETS, load_split, ticket_text
 from sentineldesk.escalation import GATE_PATH, batch_signals, escalation_flags, split_flags
 from sentineldesk.retrieval import Retriever, embed
 from sentineldesk.triage import BaselineTriager
+from sentineldesk.voting import load_voting, vote_probs
 
 TARGET_RECALL = 0.85
 SIM_THRESHOLD = 0.90   # set by manual relevance check (scripts/inspect_hits.py)
@@ -20,7 +21,11 @@ MAX_ACC = {"type": 0.5, "priority": 0.5, "queue": 0.3}   # wrong queue only misr
 BAND, MIN_BAND_N = 0.05, 30
 
 val = load_split("val")
-probs = BaselineTriager.load().predict_proba(val)
+voting = load_voting()
+texts = [ticket_text(s, b) for s, b in zip(val["subject"], val["body"])]
+r = Retriever("train")
+sims, idx = r.index.search(embed(r.model, texts, show_progress=True), voting["k"])
+probs = vote_probs(BaselineTriager.load().predict_proba(val), r.meta, idx, sims, voting)
 
 conf_th = {}
 for t in TARGETS:
@@ -33,11 +38,8 @@ for t in TARGETS:
         if m.sum() >= MIN_BAND_N and ok[m].mean() < MAX_ACC[t]:
             conf_th[t] = round(float(lo + BAND), 2)
 
-texts = [ticket_text(s, b) for s, b in zip(val["subject"], val["body"])]
-r = Retriever("train")
-scores, idx = r.index.search(embed(r.model, texts, show_progress=True), 5)
-answers = r.meta["answer"].fillna("").to_numpy()[idx]
-signals = batch_signals(probs, texts, scores[:, 0], answers)
+answers = r.meta["answer"].fillna("").to_numpy()[idx[:, :5]]
+signals = batch_signals(probs, texts, sims[:, 0], answers)
 true_hp = ((val["priority"] == "high") & (val["type"] == "Incident")).to_numpy()
 
 results = []

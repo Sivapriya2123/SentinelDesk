@@ -77,3 +77,10 @@ def draft_reply(masked_text, lang, hits):
 
     return {"reply": out["reply"], "cited_ids": check["cited_ids"], "grounded": False,
             "issues": issues, "source": "llm", "attempts": attempt}
+
+
+def reuse_reply(top):
+    """Reuse tier: send a near-identical past answer as is (placeholders removed). No LLM call."""
+    reply = f"{scrub(top.get('answer') or '')}\n\n(Based on [{top['ticket_id']}])"
+    return {"reply": reply, "cited_ids": [top["ticket_id"]], "grounded": True,
+            "issues": [], "source": "reuse", "attempts": 0}

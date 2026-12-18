@@ -60,7 +60,8 @@ if st.button("Triage ticket", type="primary") and body.strip():
     elif esc["status"] == "REVIEW":
         st.warning(f"**Draft ready for human review:** {', '.join(esc['reasons'])}")
     else:
-        st.success("**Auto-Draft Ready**")
+        st.success("**Auto-Draft Ready**" + (" (reused a near-identical past answer, no LLM call)"
+                   if r.get("tier") == "REUSE" else ""))
 
     cols = st.columns(4)
     for col, target in zip(cols, ["type", "queue", "priority"]):
