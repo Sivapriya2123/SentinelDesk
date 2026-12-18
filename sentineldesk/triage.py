@@ -1,9 +1,10 @@
-"""TF-IDF + logistic regression triage baseline."""
+"""TF-IDF + logistic regression triage baseline, with temperature-calibrated confidences."""
 import joblib
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import FeatureUnion
 
+from sentineldesk.calibration import load_temperatures, temper
 from sentineldesk.data import ROOT, TARGETS, ticket_text
 
 MODEL_PATH = ROOT / "models" / "triage_baseline.joblib"
@@ -30,15 +31,17 @@ class BaselineTriager:
             self.models[target] = clf
         return self
 
-    def predict_proba(self, df):
+    def predict_proba(self, df, calibrated=True):
         X = self.vectorizer.transform(texts(df))
-        return {t: (m.classes_, m.predict_proba(X)) for t, m in self.models.items()}
+        temps = load_temperatures() if calibrated else {}
+        return {t: (m.classes_, temper(m.predict_proba(X), temps.get(t))) for t, m in self.models.items()}
 
     def predict(self, subject, body):
         X = self.vectorizer.transform([ticket_text(subject, body)])
+        temps = load_temperatures()
         result = {}
         for t, m in self.models.items():
-            probs = m.predict_proba(X)[0]
+            probs = temper(m.predict_proba(X), temps.get(t))[0]
             best = probs.argmax()
             result[t] = {"label": str(m.classes_[best]), "confidence": float(probs[best]),
                          "probs": {str(c): float(p) for c, p in zip(m.classes_, probs)}}

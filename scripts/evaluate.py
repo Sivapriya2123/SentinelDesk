@@ -10,6 +10,7 @@ import time
 import numpy as np
 from sklearn.metrics import f1_score
 
+from sentineldesk.calibration import ece
 from sentineldesk.data import ROOT, TARGETS, load_split, ticket_text
 from sentineldesk.escalation import UNSUPPORTED, escalation_flags, load_thresholds
 from sentineldesk.retrieval import Retriever, embed
@@ -32,6 +33,12 @@ for t in TARGETS:
     y = test[t].to_numpy()
     metrics[f"{t}_macro_f1"] = round(f1_score(y[has], pred[t][has], average="macro"), 3)
     metrics[f"{t}_macro_f1_unseen"] = round(f1_score(y[has & unseen], pred[t][has & unseen], average="macro"), 3)
+
+# Calibration on test: expected calibration error (0 = confidence matches accuracy)
+for t, (classes, P) in probs.items():
+    idx = test[t].map({c: i for i, c in enumerate(classes)})
+    known = idx.notna().to_numpy()
+    metrics[f"{t}_ece"] = round(ece(P[known], idx[known].astype(int).to_numpy()), 3)
 
 
 # 2. Escalation gate, same rule function as live use
