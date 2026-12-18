@@ -39,11 +39,11 @@ class Pipeline:
         decision = decide(triage, hits, text, self.thresholds)
         draft = None
         s = time.perf_counter()
-        if not decision["escalate"]:
+        if not decision["hard_stop"]:   # hard stops never reach the LLM
             draft = draft_reply(text, language, hits)
             if not draft["grounded"]:
                 decision = {**decision, "escalate": True, "status": "ESCALATE",
-                            "reasons": ["Draft failed grounding checks"]}
+                            "reasons": decision["reasons"] + ["Draft failed grounding checks"]}
         latency["generation"] = _ms(s)
         latency["total"] = _ms(t0)
 

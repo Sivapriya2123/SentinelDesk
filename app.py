@@ -55,8 +55,10 @@ if st.button("Triage ticket", type="primary") and body.strip():
     r = get_pipeline().run(subject, body)
     esc = r["escalation"]
 
-    if esc["escalate"]:
+    if esc["status"] == "ESCALATE":
         st.error(f"**Escalate to On-Call Engineer:** {', '.join(esc['reasons'])}")
+    elif esc["status"] == "REVIEW":
+        st.warning(f"**Draft ready for human review:** {', '.join(esc['reasons'])}")
     else:
         st.success("**Auto-Draft Ready**")
 

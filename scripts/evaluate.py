@@ -12,7 +12,7 @@ from sklearn.metrics import accuracy_score, f1_score
 
 from sentineldesk.calibration import ece
 from sentineldesk.data import ROOT, TARGETS, load_split, ticket_text
-from sentineldesk.escalation import UNSUPPORTED, escalation_flags, load_thresholds
+from sentineldesk.escalation import batch_signals, escalation_flags, load_thresholds, split_flags
 from sentineldesk.retrieval import Retriever, embed
 from sentineldesk.triage import BaselineTriager
 
@@ -25,7 +25,7 @@ test = load_split("test")
 unseen = test["unseen"].to_numpy()
 metrics = {"n_test": len(test), "n_unseen_text": int(unseen.sum())}
 
-# 1. Triage: macro F1 on all test tickets and on tickets whose text is not in the KB
+# 1. Triage: accuracy and F1 on all test tickets and on tickets whose text is not in the KB
 probs = BaselineTriager.load().predict_proba(test)
 pred = {t: classes[P.argmax(1)] for t, (classes, P) in probs.items()}
 for t in TARGETS:
@@ -42,30 +42,24 @@ for t, (classes, P) in probs.items():
     known = idx.notna().to_numpy()
     metrics[f"{t}_ece"] = round(ece(P[known], idx[known].astype(int).to_numpy()), 3)
 
-
-# 2. Escalation gate, same rule function as live use
-def class_prob(target, cls):
-    classes, P = probs[target]
-    return P[:, list(classes).index(cls)]
-
-
-risk = class_prob("priority", "high") * class_prob("type", "Incident")
-pred_hp = (pred["priority"] == "high") & (pred["type"] == "Incident")
-min_conf = np.min([P.max(1) for _, P in probs.values()], axis=0)
-
+# 2. Escalation gate, same rule functions as live use
 texts = [ticket_text(s, b) for s, b in zip(test["subject"], test["body"])]
 r = Retriever(args.index)
-top_sim = r.index.search(embed(r.model, texts, show_progress=True), 1)[0][:, 0]
-unsupported = np.array([bool(UNSUPPORTED.search(t)) for t in texts])
-
-flags = escalation_flags(pred_hp, risk, min_conf, top_sim, unsupported, load_thresholds())
-esc = np.logical_or.reduce([np.asarray(v, dtype=bool) for v in flags.values()])
+scores, idx = r.index.search(embed(r.model, texts, show_progress=True), 5)
+answers = r.meta["answer"].fillna("").to_numpy()[idx]
+flags = escalation_flags(batch_signals(probs, texts, scores[:, 0], answers), load_thresholds())
+hard, anyf = split_flags(flags)
 true_hp = ((test["priority"] == "high") & (test["type"] == "Incident")).to_numpy()
 
-metrics["hp_incident_recall"] = round(float(esc[true_hp].mean()), 3)
-metrics["hp_incident_recall_unseen"] = round(float(esc[true_hp & unseen].mean()), 3)
-metrics["escalation_rate"] = round(float(esc.mean()), 3)
-metrics["escalation_rate_unseen"] = round(float(esc[unseen].mean()), 3)
+metrics["hp_incident_recall"] = round(float(hard[true_hp].mean()), 3)
+metrics["hp_incident_recall_unseen"] = round(float(hard[true_hp & unseen].mean()), 3)
+metrics["escalate_rate"] = round(float(hard.mean()), 3)
+metrics["human_touch_rate"] = round(float(anyf.mean()), 3)
+metrics["auto_draft_rate"] = round(float((~anyf).mean()), 3)
+for t in ("type", "priority", "queue"):   # is triage more accurate on the tickets we let through?
+    has = test[t].notna().to_numpy()
+    ok = pred[t] == test[t].to_numpy()
+    metrics[f"auto_draft_{t}_accuracy"] = round(float(ok[has & ~anyf].mean()), 3)
 metrics["escalation_by_rule"] = {k: round(float(np.mean(v)), 3) for k, v in flags.items()}
 
 # 3. Full pipeline on a sample: latency and how often drafts pass the grounding checks
