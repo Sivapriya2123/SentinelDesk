@@ -1,6 +1,8 @@
 """Load the support-ticket dataset and build the locked splits."""
 from pathlib import Path
 
+import hashlib
+
 import pandas as pd
 from sklearn.model_selection import GroupShuffleSplit
 
@@ -50,11 +52,24 @@ def build_splits() -> dict[str, pd.DataFrame]:
     return {"kb": kb, "train": train, "val": val, "test": test}
 
 
+def fingerprint(splits) -> str:
+    """Short hash of every split's ticket IDs and text, so anyone can confirm they have the same split."""
+    h = hashlib.sha256()
+    for name in SPLITS:
+        part = splits[name]
+        h.update(name.encode())
+        for tid, s, b in zip(part["ticket_id"], part["subject"], part["body"]):
+            h.update(f"{tid}\x1f{s}\x1f{b}\x1e".encode("utf-8"))
+    return h.hexdigest()[:16]
+
+
 def save_splits() -> None:
     DATA_DIR.mkdir(exist_ok=True)
-    for name, part in build_splits().items():
+    splits = build_splits()
+    for name, part in splits.items():
         part.to_parquet(DATA_DIR / f"{name}.parquet", index=False)
         print(f"{name:>5}: {len(part):,} rows")
+    print("fingerprint:", fingerprint(splits))
 
 
 def load_split(name: str) -> pd.DataFrame:

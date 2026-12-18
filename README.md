@@ -31,7 +31,7 @@ flowchart LR
    - Soft rules, where a human reviews a draft: low confidence, a weak precedent, a pricing question past answers do not cover.
 4. **Tiered resolution:** REUSE sends a near-identical past answer with no LLM call. ADAPT asks Gemini to rewrite only the facts it is given.
 5. **Grounding checks** in plain Python: every citation must be a retrieved ticket; money, percentages and durations must appear in past answers or the customer's own ticket; no promise words a past answer did not make; no template placeholders. A failing draft gets one retry with the problems fed back, then escalates.
-6. **Burst detection:** 3 or more similar urgent reports within 15 minutes become one major incident. Similarity is measured after subtracting the average ticket embedding: raw e5 scores rate 28% of random, unrelated incident pairs as similar, while centered scores rate 0.26%.
+6. **Burst detection:** 3 or more similar urgent reports within 15 minutes become one major incident. Similarity is measured after subtracting the average ticket embedding: raw e5 scores rate 28% of random, unrelated incident pairs as similar, while centered scores rate 0.26%. The banner names the words and queue the reports share (for example "EMR / system / VPN") and stays up while the outage's reports are still in the window.
 
 ## Results
 
@@ -74,6 +74,8 @@ curl -X POST localhost:8000/triage -H "Content-Type: application/json" \
   -d '{"subject": "VPN down", "body": "The VPN is down for all staff since 9am."}'
 ```
 
+To see burst detection, click **Simulate outage** in the console (or call `POST /burst/simulate`). It sends the same VPN outage four times in English and German, and the German reports join the English ones in one major incident. `make data` also prints a fingerprint of the split, so you can confirm you have exactly the same data.
+
 Docker, after `make all`: `docker build -t sentineldesk . && docker run -p 8501:8501 -e GEMINI_API_KEY=your_key sentineldesk`
 
 ## Project layout
@@ -82,7 +84,7 @@ Docker, after `make all`: `docker build -t sentineldesk . && docker run -p 8501:
 sentineldesk/   data, pii, lang, triage, calibration, retrieval, voting,
                 escalation, burst, llm, generator, validator, pipeline
 scripts/        train_baseline, calibrate, build_index, tune_voting, tune_gate, evaluate
-tests/          65 tests, including leakage, gate, voting, validator, burst, API and hand-written edge cases
+tests/          70 tests, including leakage, gate, voting, validator, burst, API and hand-written edge cases
 app.py          Streamlit operator console
 api.py          FastAPI service
 ```

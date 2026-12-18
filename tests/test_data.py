@@ -41,3 +41,7 @@ def test_ticket_text_handles_missing_subject():
 
 def test_no_duplicate_text_across_train_and_val(splits):
     assert set(splits["train"].text_key).isdisjoint(splits["val"].text_key)
+
+def test_fingerprint_is_stable(splits):
+    from sentineldesk.data import fingerprint
+    assert fingerprint(splits) == fingerprint(splits) and len(fingerprint(splits)) == 16

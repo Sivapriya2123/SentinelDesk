@@ -45,6 +45,21 @@ with st.sidebar:
     st.markdown("**How it works:** PII masking → language detection → triage → "
                 "retrieval + precedent voting → gate → reuse or grounded draft with checks.")
 
+with st.sidebar:
+    st.header("Outage demo")
+    c1, c2 = st.columns(2)
+    if c1.button("Simulate outage"):
+        st.session_state["burst"] = get_pipeline().simulate_burst()["burst"]
+    if c2.button("Reset"):
+        get_pipeline().reset_burst()
+        st.session_state.pop("burst", None)
+    st.caption("Sends the same VPN outage four times, in English and German.")
+
+demo = st.session_state.get("burst")
+if demo and demo.get("active"):
+    st.error(f"🚨 **MAJOR INCIDENT:** {demo['count']} similar reports about {demo['topic']} "
+             f"in the last {demo['window_min']} minutes. Page the on-call team.")
+
 st.title("🛡️ SentinelDesk")
 st.caption("Multilingual incident triage with grounded, cited replies")
 
@@ -58,8 +73,9 @@ if st.button("Triage ticket", type="primary") and body.strip():
     esc = r["escalation"]
 
     if r.get("burst", {}).get("active"):
-        st.error(f"🚨 **MAJOR INCIDENT:** {r['burst']['count']} similar reports in the last "
-                 f"{r['burst']['window_min']} minutes. Page the on-call team.")
+        st.error(f"🚨 **MAJOR INCIDENT:** {r['burst']['count']} similar reports about "
+                 f"{r['burst']['topic']} in the last {r['burst']['window_min']} minutes."
+                 + (" This ticket is part of it." if r["burst"].get("joined") else ""))
     if esc["status"] == "ESCALATE":
         st.error(f"**Escalate to On-Call Engineer:** {', '.join(esc['reasons'])}")
     elif esc["status"] == "REVIEW":
