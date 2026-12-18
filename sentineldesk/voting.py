@@ -11,6 +11,7 @@ import json
 
 import numpy as np
 
+from sentineldesk.calibration import temper
 from sentineldesk.data import ROOT, TARGETS
 
 VOTING_PATH = ROOT / "models" / "voting.json"
@@ -45,7 +46,8 @@ def vote_probs(probs, meta, idx, sims, voting):
     out = {}
     for t, (classes, P) in probs.items():
         P_votes = knn_probs(classes, meta[t].to_numpy()[idx], sims, voting["tau"])
-        out[t] = (classes, blend(P, P_votes, voting["alpha"].get(t, 0.0)))
+        out[t] = (classes, temper(blend(P, P_votes, voting["alpha"].get(t, 0.0)),
+                                  voting.get("temperature", {}).get(t)))
     return out
 
 
@@ -59,7 +61,8 @@ def apply_votes(triage, hits, voting):
         classes = np.array(list(v["probs"].keys()), dtype=object)
         P = np.array([list(v["probs"].values())])
         labels = np.array([[h.get(t) for h in hits]], dtype=object)
-        Q = blend(P, knn_probs(classes, labels, sims, voting["tau"]), voting["alpha"].get(t, 0.0))[0]
+        Q = temper(blend(P, knn_probs(classes, labels, sims, voting["tau"]), voting["alpha"].get(t, 0.0)),
+                   voting.get("temperature", {}).get(t))[0]
         best = int(Q.argmax())
         out[t] = {"label": str(classes[best]), "confidence": float(Q[best]),
                   "probs": {str(c): float(q) for c, q in zip(classes, Q)}, "classifier_label": v["label"]}

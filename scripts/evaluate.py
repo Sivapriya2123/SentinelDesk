@@ -48,6 +48,7 @@ for t in TARGETS:
     y_idx = test[t].map({c: i for i, c in enumerate(classes)})
     known = y_idx.notna().to_numpy()
     metrics[f"{t}_ece"] = round(ece(P[known], y_idx[known].astype(int).to_numpy()), 3)
+    metrics[f"{t}_mean_conf"] = round(float(P[known].max(1).mean()), 3)
 
 # 2. Escalation gate, same rule functions as live use
 answers = r.meta["answer"].fillna("").to_numpy()[idx[:, :5]]

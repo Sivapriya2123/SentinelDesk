@@ -3,7 +3,9 @@ import json
 
 import numpy as np
 
-from sentineldesk.calibration import nll
+from scipy.optimize import minimize_scalar
+
+from sentineldesk.calibration import ece, nll, temper
 from sentineldesk.data import load_split, ticket_text
 from sentineldesk.retrieval import Retriever, embed
 from sentineldesk.triage import BaselineTriager
@@ -18,7 +20,7 @@ texts = [ticket_text(s, b) for s, b in zip(val["subject"], val["body"])]
 r = Retriever("train")
 sims, idx = r.index.search(embed(r.model, texts, show_progress=True), K)
 
-report = {"k": K, "tau": TAU, "alpha": {}, "val": {}}
+report = {"k": K, "tau": TAU, "alpha": {}, "temperature": {}, "val": {}}
 voted = {}
 for t, (classes, P) in probs.items():
     P_votes = knn_probs(classes, r.meta[t].to_numpy()[idx], sims, TAU)
@@ -28,9 +30,14 @@ for t, (classes, P) in probs.items():
     alpha = min(np.round(np.arange(0, 1.001, 0.05), 2),
                 key=lambda a: nll(blend(P[known], P_votes[known], a), y))
     Q = blend(P, P_votes, alpha)
+    ece_before = round(ece(Q[known], y), 3)
+    T = round(float(minimize_scalar(lambda T: nll(temper(Q[known], T), y), bounds=(0.05, 10), method="bounded").x), 3)
+    Q = temper(Q, T)   # re-calibrate after voting: blending changes the confidence scale
+    report["temperature"][t] = T
     acc = lambda M: round(float((M[known].argmax(1) == y).mean()), 3)
     report["alpha"][t] = float(alpha)
-    report["val"][t] = {"classifier_acc": acc(P), "votes_only_acc": acc(np.nan_to_num(P_votes)), "blended_acc": acc(Q)}
+    report["val"][t] = {"classifier_acc": acc(P), "votes_only_acc": acc(np.nan_to_num(P_votes)), "blended_acc": acc(Q),
+                        "ece_before": ece_before, "ece_after": round(ece(Q[known], y), 3)}
     voted[t] = (classes, Q)
 
 # Reuse tier: smallest similarity where the closest past ticket is right often enough
