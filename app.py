@@ -30,18 +30,20 @@ def read_report(name):
 
 
 with st.sidebar:
-    st.header("Validation metrics")
-    base, gate = read_report("baseline_val.json"), read_report("gate_val.json")
-    if base:
-        st.metric("Type macro-F1", base["type_macro_f1"])
-        st.metric("Priority macro-F1", base["priority_macro_f1"])
-        st.metric("Queue macro-F1 (core 10)", base["queue_core10_macro_f1"])
-    if gate:
-        st.metric("High-priority incident recall", gate["hp_recall"])
-        st.metric("Escalation rate", gate["escalation_rate"])
+    st.header("Test-set metrics")
+    m = read_report("test_metrics.json")
+    if m:
+        st.metric("High-priority incident recall", m["hp_incident_recall"])
+        st.metric("Type accuracy (unseen)", m["type_accuracy_unseen"])
+        st.metric("Queue accuracy (unseen)", m["queue_accuracy_unseen"])
+        st.metric("Priority accuracy (unseen)", m["priority_accuracy_unseen"])
+        st.metric("Answered with no LLM call", m["reuse_rate"])
+        st.metric("Tickets a human touches", m["human_touch_rate"])
+    else:
+        st.info("Run scripts/evaluate.py to show metrics here.")
     st.caption(f"Precedent index: {INDEX_SPLIT}")
     st.markdown("**How it works:** PII masking → language detection → triage → "
-                "retrieval → escalation gate → grounded draft with checks.")
+                "retrieval + precedent voting → gate → reuse or grounded draft with checks.")
 
 st.title("🛡️ SentinelDesk")
 st.caption("Multilingual incident triage with grounded, cited replies")
@@ -55,6 +57,9 @@ if st.button("Triage ticket", type="primary") and body.strip():
     r = get_pipeline().run(subject, body)
     esc = r["escalation"]
 
+    if r.get("burst", {}).get("active"):
+        st.error(f"🚨 **MAJOR INCIDENT:** {r['burst']['count']} similar reports in the last "
+                 f"{r['burst']['window_min']} minutes. Page the on-call team.")
     if esc["status"] == "ESCALATE":
         st.error(f"**Escalate to On-Call Engineer:** {', '.join(esc['reasons'])}")
     elif esc["status"] == "REVIEW":
