@@ -58,10 +58,11 @@ def escalation_flags(s, th):
     return {
         "High-priority incident": np.logical_or(s["pred_hp"], s["risk"] >= th["risk"]),
         "Outage signal": np.asarray(s["outage_text"]) & serious,
-        "No close precedent": np.asarray(s["top_sim"]) < th["sim"],
+        "No close precedent": np.asarray(s["top_sim"]) < th["sim_hard"],
         "Needs human approval": np.asarray(s["approval"]),
         "Possible prompt injection": np.asarray(s["injection"]),
         "Low classifier confidence": low_conf,
+        "Weak precedent": (np.asarray(s["top_sim"]) >= th["sim_hard"]) & (np.asarray(s["top_sim"]) < th["sim"]),
         "Pricing not covered by past answers": np.asarray(s["pricing_uncovered"]),
     }
 
@@ -95,7 +96,7 @@ def normalize(th):
     conf = th.get("conf", 0.0)
     if not isinstance(conf, dict):   # old gate.json had one number for all targets
         conf = {t: float(conf) for t in TARGETS}
-    return {**th, "conf": conf}
+    return {"sim_hard": 0.85, **th, "conf": conf}
 
 
 def load_thresholds():

@@ -68,17 +68,22 @@ if args.n_latency > 0:
 
     pipe = Pipeline(index_split=args.index)
     sample = test.sample(args.n_latency, random_state=42)
-    totals, drafts, grounded = [], 0, 0
+    totals, drafts, grounded, llm_drafts, sources = [], 0, 0, 0, {}
     for s, b in zip(sample["subject"], sample["body"]):
         out = pipe.run(s, b)
         totals.append(out["latency_ms"]["total"])
         if out["draft"] is not None:
             drafts += 1
-            grounded += bool(out["draft"]["grounded"])
-        time.sleep(1)  # stay under free-tier rate limits
+            src = out["draft"]["source"]
+            sources[src] = sources.get(src, 0) + 1
+            if src == "llm":   # template fallbacks always pass, so count only real LLM drafts
+                llm_drafts += 1
+                grounded += bool(out["draft"]["grounded"])
+        time.sleep(4)  # free tier allows 15 requests per minute, and a retry is a second request
     metrics["latency_ms"] = {"p50": int(np.percentile(totals, 50)), "p95": int(np.percentile(totals, 95))}
     metrics["drafts_attempted"] = drafts
-    metrics["draft_grounded_rate"] = round(grounded / drafts, 3) if drafts else None
+    metrics["draft_sources"] = sources
+    metrics["llm_draft_grounded_rate"] = round(grounded / llm_drafts, 3) if llm_drafts else None
 
 print(json.dumps(metrics, indent=2))
 (ROOT / "reports").mkdir(exist_ok=True)

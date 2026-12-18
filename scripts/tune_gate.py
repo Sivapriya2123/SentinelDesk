@@ -15,6 +15,7 @@ from sentineldesk.triage import BaselineTriager
 
 TARGET_RECALL = 0.85
 SIM_THRESHOLD = 0.90   # set by manual relevance check (scripts/inspect_hits.py)
+SIM_HARD = 0.85        # below: hard stop; between SIM_HARD and SIM_THRESHOLD: human review
 MAX_ACC = {"type": 0.5, "priority": 0.5, "queue": 0.3}   # wrong queue only misroutes, so a lower bar
 BAND, MIN_BAND_N = 0.05, 30
 
@@ -41,7 +42,7 @@ true_hp = ((val["priority"] == "high") & (val["type"] == "Incident")).to_numpy()
 
 results = []
 for risk_t in np.round(np.arange(0.05, 0.65, 0.05), 2):
-    th = {"risk": float(risk_t), "sim": SIM_THRESHOLD, "conf": conf_th}
+    th = {"risk": float(risk_t), "sim": SIM_THRESHOLD, "sim_hard": SIM_HARD, "conf": conf_th}
     flags = escalation_flags(signals, th)
     hard, anyf = split_flags(flags)
     results.append({**th, "hp_recall": round(float(hard[true_hp].mean()), 3),
@@ -53,6 +54,6 @@ ok = [x for x in results if x["hp_recall"] >= TARGET_RECALL]
 best = min(ok, key=lambda x: x["human_touch_rate"]) if ok else max(results, key=lambda x: x["hp_recall"])
 print(json.dumps(best, indent=2))
 
-GATE_PATH.write_text(json.dumps({k: best[k] for k in ("risk", "sim", "conf")}, indent=2))
+GATE_PATH.write_text(json.dumps({k: best[k] for k in ("risk", "sim", "sim_hard", "conf")}, indent=2))
 (ROOT / "reports").mkdir(exist_ok=True)
 (ROOT / "reports" / "gate_val.json").write_text(json.dumps(best, indent=2))

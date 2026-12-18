@@ -60,3 +60,8 @@ def test_routine_ticket_auto_drafts():
 
 def test_old_single_number_conf_still_works():
     assert decide(triage(), HITS, "How do I reset my password?", {"risk": 0.3, "conf": 0.3, "sim": 0.9})["status"] == "AUTO_DRAFT"
+
+
+def test_weak_precedent_goes_to_review():
+    d = decide(triage(), [{"score": 0.87, "answer": ""}], "How do I export invoices as PDF?", TH)
+    assert d["status"] == "REVIEW" and "Weak precedent" in d["reasons"]
